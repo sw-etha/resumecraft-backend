@@ -30,16 +30,38 @@ STOP = set(
     "looking more most must need needed other our role should skills skill such "
     "than that their them there these they this those through using various "
     "very want well what when where which while will with work working years "
-    "your required requirements strong ability good able team data plus".split()
+    "your required requirements strong ability good able team data plus "
+    # extra filler words
+    "for the you join make makes better collect responsibilities responsibility "
+    "ideal across within over under out off all its his her him she who whom "
+    "was were has had did does done get gets got how why its not nor yet "
+    "one two use used uses also etc related field degree bachelor master "
+    "relevant preferred bonus opportunity opportunities environment "
+    "making build building takes take like likes able across daily day "
+    "business decisions decision stakeholders cross functional".split()
 )
 
 
 def normalise(text):
-    """Lowercase the text and join known phrases, e.g. 'power bi' -> 'power-bi'."""
+    """Lowercase, unify spelling, and join known phrases ('power bi' -> 'power-bi')."""
     text = text.lower()
+    text = text.replace("analyse", "analyze").replace("visualisation", "visualization")
     for phrase in PHRASES:
+        phrase = phrase.replace("visualisation", "visualization")
         text = text.replace(phrase, phrase.replace(" ", "-"))
     return text
+
+
+def stem(word):
+    """Very simple word-form handling: queries/query, analyzed/analyze."""
+    if "-" in word or len(word) <= 4:
+        return word
+    if word.endswith("ies") and len(word) > 5:
+        return word[:-3] + "y"
+    for suffix in ("ing", "ed", "es", "s"):
+        if word.endswith(suffix) and len(word) > len(suffix) + 3:
+            return word[: -len(suffix)]
+    return word
 
 
 def tokens(text):
@@ -51,13 +73,21 @@ def tokens(text):
 
 def analyse(jd, resume):
     """Compare a job description with resume text and return the result."""
-    counts = Counter(w for w in tokens(jd) if w not in STOP)
-    terms = [w for w, _ in counts.most_common(24)]
-    resume_words = set(tokens(resume))
-    matched = [w for w in terms if w in resume_words or w.rstrip("s") in resume_words]
-    missing = [w for w in terms if w not in matched]
+    words = [w for w in tokens(jd) if w not in STOP]
+
+    counts = Counter(stem(w) for w in words)
+    shown = {}
+    for w in words:
+        shown.setdefault(stem(w), w)  # remember how the word first appeared
+
+    terms = [s for s, _ in counts.most_common(24)]
+    resume_stems = {stem(w) for w in tokens(resume)}
+
+    matched = [s for s in terms if s in resume_stems]
+    missing = [s for s in terms if s not in resume_stems]
     score = round(len(matched) / len(terms) * 100) if terms else 0
-    show = lambda words: [w.replace("-", " ") for w in words]
+
+    show = lambda items: [shown[s].replace("-", " ") for s in items]
     return {"score": score, "matched": show(matched), "missing": show(missing)}
 
 
